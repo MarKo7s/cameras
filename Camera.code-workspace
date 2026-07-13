@@ -1,0 +1,10 @@
+{
+	"folders": [
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		"python.defaultInterpreterPath": "${env:USERPROFILE}/anaconda3/envs/camera_env/python.exe"
+	}
+}

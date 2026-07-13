@@ -1,0 +1,10 @@
+{
+    "python-envs.defaultEnvManager": "ms-python.python:conda",
+    "python-envs.defaultPackageManager": "ms-python.python:conda",
+    "python.defaultInterpreterPath": "${env:USERPROFILE}/anaconda3/envs/camera_env/python.exe",
+    "python.analysis.extraPaths": ["${workspaceFolder}"],
+    "jupyter.notebookFileRoot": "${workspaceFolder}",
+    "cursorpyright.analysis.extraPaths": [
+        "${workspaceFolder}"
+    ]
+}

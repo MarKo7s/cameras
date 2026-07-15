@@ -1,0 +1,7 @@
+{
+  "venvPath": "C:/Users/ModeLabQBI/anaconda3/envs",
+  "venv": "camera_env",
+  "stubPath": "typings",
+  "reportMissingImports": true,
+  "reportMissingModuleSource": "none"
+}

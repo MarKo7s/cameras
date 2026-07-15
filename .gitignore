@@ -2,11 +2,11 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .eggs/
-dist/
 build/
-.env
+dist/
+*.egg
+.ipynb_checkpoints/
 .venv/
 venv/
-.ipynb_checkpoints/
-*.log
+*.code-workspace
 .cursor/

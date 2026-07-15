@@ -1,8 +1,0 @@
-name: camera_env
-channels:
-  - defaults
-dependencies:
-  - python=3.11
-  - pip
-  # After create, install VmbPy from the local Vimba X wheel (see README).
-  # Optional notebook tooling: pip install jupyter ipywidgets

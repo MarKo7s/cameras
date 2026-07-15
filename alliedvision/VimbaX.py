@@ -3,6 +3,8 @@ from vmbpy import VmbSystem, VmbCameraError, Camera, Stream, Frame, PixelFormat,
 from threading import Lock
 from time import perf_counter_ns
 
+from utilities.logger_helper import CameraLogger
+
 SUPPORTED_PIXEL_FORMATS = {PixelFormat.Mono8 : {'dtype': np.uint8, 'bits': 8, 'conversion': False},
                             PixelFormat.Mono10 : {'dtype': np.uint16, 'bits': 10, 'conversion': False},
                             PixelFormat.Mono10p : {'dtype': np.uint16, 'bits': 10, 'conversion': True},
@@ -27,6 +29,7 @@ class VimbaXCamera:
         self.serial = self._cam.get_serial()
         self.device_name = self._cam.DeviceFamilyName.get()
         self._lock = Lock()
+        self._log = CameraLogger.get(self.id, self.name, self.serial, self.device_name, level = 'INFO')
 
         #times
         self._eTime_on_frame_callback = 0
@@ -56,10 +59,13 @@ class VimbaXCamera:
                 missing_frame = self._camera_frame_counter - self._buffer_frame_counter
 
                 if missing_frame > 0:
-                    self._total_lost_frames += missing_frame
-                    self._buffer_frame_counter = self._camera_frame_counter #reset the buffer frame counter to the camera frame counter
+                    self._total_lost_frames += missing_frame #accumulate
 
-                # and buffer indexed frames
+                    log_message = f"missing {missing_frame} frame(s); buffer_counter={self._buffer_frame_counter} camera_counter={self._camera_frame_counter} buffer_ptr={self._current_frame_pointer} next_ptr={self._next_frame_pointer} total_lost={self._total_lost_frames}"
+                    self._log.warning(log_message)
+
+                    self._buffer_frame_counter = self._camera_frame_counter #reset
+
 
         #make sure to return the frame to the camera even if an error occurs
         finally:
@@ -132,11 +138,15 @@ class VimbaXCamera:
         if self.isStreaming():
             print("Camera is already streaming")
             return
+        log_message = f"Starting streaming with buffer_count={buffer_count} and camera_buffer_count={camera_buffer_count}"
+        self._log.info(log_message)
 
         self._prepare_buffer(buffer_size=buffer_count)
         self._cam.start_streaming(handler = self._on_frame_callback, buffer_count = camera_buffer_count)
 
     def stop_streaming(self):
+        log_message = f"Stopping streaming"
+        self._log.info(log_message)
         self._cam.stop_streaming()
 
     def isStreaming(self):

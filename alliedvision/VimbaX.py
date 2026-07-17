@@ -1,28 +1,19 @@
-import numpy as np
-from vmbpy import VmbSystem, VmbCameraError, Camera, Stream, Frame, PixelFormat, FrameStatus
+from vmbpy import VmbSystem, VmbCameraError, Camera, Stream, Frame, FrameStatus
 from threading import Lock
 from time import perf_counter_ns
 
+from alliedvision.utilities.pixelTypes import get_pixel_format_info
+from utilities.buffers import RingBuffer
 from utilities.logger_helper import CameraLogger
 
-SUPPORTED_PIXEL_FORMATS = {PixelFormat.Mono8 : {'dtype': np.uint8, 'bits': 8, 'conversion': False},
-                            PixelFormat.Mono10 : {'dtype': np.uint16, 'bits': 10, 'conversion': False},
-                            PixelFormat.Mono10p : {'dtype': np.uint16, 'bits': 10, 'conversion': True},
-                            PixelFormat.Mono12 : {'dtype': np.uint16, 'bits': 12, 'conversion': False},
-                            PixelFormat.Mono12p : {'dtype': np.uint16, 'bits': 12, 'conversion': True}
-                            }
-
-def get_pixel_format_info(pixel_format: PixelFormat) -> dict:
-    """Get the information about the pixel format"""
-    if pixel_format in SUPPORTED_PIXEL_FORMATS:
-        return SUPPORTED_PIXEL_FORMATS[pixel_format]
-    else:
-        raise ValueError(f"Unsupported pixel format: {pixel_format}") from None
+from alliedvision.CameraControl import Exposure, ROI, Trigger
 
 class VimbaXCamera:
-    def __init__(self, vmb_cam):
+    def __init__(self, vmb_cam, ring_buffer_size: int = 10, camera_buffer_size: int = 10):
         self._cam = vmb_cam
-        self._cam.__enter__()
+
+        if not self._camera_connected():
+            self._cam.__enter__()
 
         self.id = self._cam.get_id()
         self.name = self._cam.get_name()
@@ -30,41 +21,52 @@ class VimbaXCamera:
         self.device_name = self._cam.DeviceFamilyName.get()
         self._lock = Lock()
         self._log = CameraLogger.get(self.id, self.name, self.serial, self.device_name, level = 'INFO')
-
+        
+        #! camera control featureS:
+        self.exposure = Exposure(self._cam)
+        self.roi = ROI(self._cam)
+        self.trigger = Trigger(self._cam)
+        
+        #! camera auxiliary attrbutes:
         #times
         self._eTime_on_frame_callback = 0
         self._eTime_grab_tail = 0
+        #Used to calculate the FPS
+        self._fps = 0
+        self._frameTimeStamp = None
+
+        #! Buffer dimensions:
+        self._ring_buffer_size = ring_buffer_size
+        self._camera_buffer_size = camera_buffer_size
+        
+    #! Frame grabing related methofs:
 
     def _on_frame_callback(self, cam: Camera, stream: Stream, frame: Frame):
         t0 = perf_counter_ns()
         try:
             if frame.get_status() == FrameStatus.Complete:
-                img = frame.as_numpy_ndarray()[...,0]
-                frame_timestamp = frame.get_timestamp()
-                frame_id = frame.get_id() 
 
-                self._ring_buffer[self._next_frame_pointer] = img # Add frame to the circualr buffer
-                self._ring_frame_id[self._next_frame_pointer] = frame_id
+                if self._pixel_format_conversion:
+                    img = frame.convert_pixel_format(self._pixel_format_conversion).as_numpy_ndarray()[..., 0]
+                else:
+                    img = frame.as_numpy_ndarray()[..., 0]
 
-                with self._lock:
-                    self._current_frame_pointer = self._next_frame_pointer
+                frame_timestamp = frame.get_timestamp() #This could return None
+                frame_timestamp = frame_timestamp if frame_timestamp is not None else 0
+                frame_id = frame.get_id()
 
-                self._next_frame_pointer = (self._next_frame_pointer + 1) % self._ring_buffer_size #Increase one and wrap around
+                # Push frame into the ring buffer (pointers / counters live on RingBuffer)
+                missing_frame = self._buffer.push(img, frame_id)
 
-                self._buffer_frame_counter += 1
-                self._camera_frame_counter  = frame_id + 1 # there is an offset between frames and camera frame counter
-
+                # FPS stays on the camera
+                
                 self._fps = 1/ ((frame_timestamp - self._frameTimeStamp) * 1e-9) if self._frameTimeStamp is not None else 0
                 self._frameTimeStamp = frame_timestamp
-                missing_frame = self._camera_frame_counter - self._buffer_frame_counter
 
                 if missing_frame > 0:
-                    self._total_lost_frames += missing_frame #accumulate
-
-                    log_message = f"missing {missing_frame} frame(s); buffer_counter={self._buffer_frame_counter} camera_counter={self._camera_frame_counter} buffer_ptr={self._current_frame_pointer} next_ptr={self._next_frame_pointer} total_lost={self._total_lost_frames}"
+                    b = self._buffer
+                    log_message = f"missing {missing_frame} frame(s); buffer_counter={b._buffer_frame_counter} camera_counter={b._camera_frame_counter} buffer_ptr={b._current_frame_pointer} next_ptr={b._next_frame_pointer} total_lost={b._total_lost_frames}"
                     self._log.warning(log_message)
-
-                    self._buffer_frame_counter = self._camera_frame_counter #reset
 
 
         #make sure to return the frame to the camera even if an error occurs
@@ -75,66 +77,48 @@ class VimbaXCamera:
     def get_tail(self, n: int = 1):
         """Get the last n frames from the buffer"""
         t0 = perf_counter_ns()
-        #return if user wants 0
-        if n <= 0:
-            return None
+        result = self._buffer.get_tail(n)
+        self._eTime_grab_tail = perf_counter_ns() - t0
+        return result
 
-        #limit max number of frames to grab to buffer size - 1 (so there is  a free spot for the next frame)
-        _max_frames_to_grab = self._ring_buffer_size - 1
-        n = n if n <= _max_frames_to_grab else _max_frames_to_grab #if asking more frame than avaliable max aut to buffer size
+    def _reset_fps(self):
+        self._fps = 0
+        self._frameTimeStamp = None
 
-        #return the last n frames at the back of the buffer is enought
-        with self._lock:
-            tail_size = self._current_frame_pointer + 1 
-            
-        #b_id = self._ring_frame_id[tail_size] #return the id of the last newest frame
-        if n <= tail_size:
-            b = self._ring_buffer[tail_size - n : tail_size].copy() #back frames +1 because the next frame is not yet in the buffer
-            b_counter = self._ring_frame_id[tail_size - n : tail_size].copy() #return the id of the last newest frame
-            self._eTime_grab_tail = perf_counter_ns() - t0
-            return b, b_counter
-        # if not, grab the remaining frames from the front of the buffer
-        else:
-            front_size = n - tail_size #remaining frames to grab
-            a = self._ring_buffer[-front_size:] #front frames
-            b = self._ring_buffer[0:tail_size] # Get all the tail
-            c = np.concatenate((a, b))
-
-            a_counter = self._ring_frame_id[-front_size:] #return the id of the last newest frame
-            b_counter = self._ring_frame_id[0:tail_size] #return the id of the last newest frame
-            c_counter = np.concatenate((a_counter, b_counter))
-
-            self._eTime_grab_tail = perf_counter_ns() - t0
-            return c, c_counter #contatenate from old to new (This creates a copy of the data)
-
-
-    
     def _prepare_buffer(self, buffer_size: int = 100):
-
+        """Read camera geometry / pixel format and create the RingBuffer."""
         self._h = self._cam.Height.get()
         self._w = self._cam.Width.get()
         self._pixel_format = self._cam.get_pixel_format()
         self._pixel_format_info = get_pixel_format_info(self._pixel_format)
-        self._bits_per_pixel = self._pixel_format_info['bits']
-        self._frame_dtype = self._pixel_format_info['dtype']
-
-        if self._pixel_format_info['conversion']:
-            raise ValueError("Frame needs conversion and it is not supported yet")
-
-        self._ring_buffer = np.zeros((buffer_size, self._h, self._w), dtype=self._frame_dtype)
-        self._ring_frame_id = np.zeros(buffer_size, dtype=np.int64)
-        self._ring_buffer_size = buffer_size
-        self._buffer_frame_counter = 0
-        self._current_frame_pointer = 0
-        self._next_frame_pointer = 0
-        self._fps = 0
-        self._total_lost_frames = 0
-        self._camera_frame_counter = 0
-        self._frameTimeStamp = None
+        self._bits_per_pixel = self._pixel_format_info['bits'] #Will use to ajust dynamic range of the frame
+        self._frame_dtype = self._pixel_format_info['dtype'] #Will use to store the frame in the buffer
+        self._pixel_format_conversion = self._pixel_format_info['conversion'] #Will use to convert the frame to the desired pixel format
+                
+        # Create (or replace) the ring buffer; pass camera lock for thread-safe get_tail
+        self._buffer = RingBuffer(
+            buffer_size=buffer_size,
+            height=self._h,
+            width=self._w,
+            dtype=self._frame_dtype,
+            lock=self._lock,
+        )
 
 
+    #! Start and stop streaming:
+    def start_streaming(self, buffer_count: int | None = None, camera_buffer_count: int | None = None):
+        """Start streaming from the camera
+        Args:
+            buffer_count: Number of frames to store in the ring buffer
+            camera_buffer_count: Number of frames to store in the camera buffer
+        """
 
-    def start_streaming(self, buffer_count: int = 10, camera_buffer_count: int = 10):
+        buffer_count = buffer_count if buffer_count is not None else self._ring_buffer_size #use the default size if not provided
+        camera_buffer_count = camera_buffer_count if camera_buffer_count is not None else self._camera_buffer_size #use the default size if not provided
+
+        if buffer_count <= 0 or camera_buffer_count <= 0:
+            raise ValueError("Buffer and camera buffer count must be greater than 0")
+        
         if self.isStreaming():
             print("Camera is already streaming")
             return
@@ -142,6 +126,7 @@ class VimbaXCamera:
         self._log.info(log_message)
 
         self._prepare_buffer(buffer_size=buffer_count)
+        self._reset_fps()
         self._cam.start_streaming(handler = self._on_frame_callback, buffer_count = camera_buffer_count)
 
     def stop_streaming(self):
@@ -152,16 +137,26 @@ class VimbaXCamera:
     def isStreaming(self):
         return self._cam.is_streaming()
 
-    def __repr__(self) -> str:
-        return f"VimbaXCamera(id={self.id!r}, name={self.name!r}, serial={self.serial!r}, device_name={self.device_name!r})"
+    #! Camera functionalities:
+
+
+
+
+    #! Destroy the camera
+
+    def _camera_connected(self):
+        return getattr(self._cam, "_context_entered", False)
 
     def destroy(self):
         if self.isStreaming():
             self.stop_streaming()
 
-        if getattr(self._cam, "_context_entered", False):
-
+        if self._camera_connected():
             self._cam.__exit__(None, None, None)
+
+
+    def __repr__(self) -> str:
+        return f"VimbaXCamera(id={self.id!r}, name={self.name!r}, serial={self.serial!r}, device_name={self.device_name!r})"
 
     def __exit__(self, exc_type, exc_value, traceback):
         self.destroy()

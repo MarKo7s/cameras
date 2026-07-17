@@ -7,7 +7,7 @@ try:
 except PackageNotFoundError:
     __version__ = "0.1.0"
 
-from .backends import FakeCamera
+from .backends import FakeCamera, pyVimbaX
 from .utilities import (
     Camera,
     CameraError,
@@ -23,5 +23,6 @@ __all__ = [
     "CameraNotStreamingError",
     "FakeCamera",
     "FrameStats",
+    "pyVimbaX",
     "__version__",
 ]

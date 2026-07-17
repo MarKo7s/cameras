@@ -1,6 +1,6 @@
 # cameras
 
-ModeLab camera package: vendor-agnostic `Camera` ABC, concrete backends, and a lean PySide6/pyqtgraph viewport.
+ModeLab camera package: vendor-agnostic `Camera` ABC, concrete backends (`FakeCamera`, Allied Vision / Vimba X), and a lean PySide6/pyqtgraph viewport with optional exposure, ROI, and trigger panels.
 
 Repository: [github.com/MarKo7s/cameras](https://github.com/MarKo7s/cameras)
 
@@ -8,10 +8,16 @@ Repository: [github.com/MarKo7s/cameras](https://github.com/MarKo7s/cameras)
 
 ```
 cameras/                    # pip package root (import cameras)
-├── utilities/              # scaffolding: Camera ABC, types, errors
-├── backends/               # camera implementations (FakeCamera, …)
+├── utilities/              # Camera ABC, types, errors, ring buffer
+├── backends/               # FakeCamera, pyVimbaX (Allied Vision)
+├── alliedvision/           # Vimba X helpers (not required for FakeCamera)
+│   ├── VimbaX.py           # VimbaXInterface / VimbaXCamera
+│   ├── CameraControl/      # Exposure, ROI, Trigger feature wrappers
+│   └── utilities/          # pixel-format helpers
 ├── ui/
-│   ├── viewport.py
+│   ├── viewport.py         # CameraViewport
+│   ├── camera_controls.py  # exposure / trigger panel
+│   ├── roi_configurator.py
 │   ├── tools/              # power meter, …
 │   └── utilities/          # FrameViewBox, ROI helpers
 ├── test/
@@ -22,11 +28,9 @@ cameras/                    # pip package root (import cameras)
     └── scripts/release.py
 ```
 
-`backends/` holds implementations (not named `cameras/` — that would collide with the package name). Public imports stay simple: `from cameras import FakeCamera`.
+`backends/` holds ABC adapters. Public imports stay simple: `from cameras import FakeCamera, pyVimbaX`. Upper modules should depend only on `Camera`.
 
-Allied Vision backend comes later; upper modules should depend only on `Camera`.
-
-## Quick start
+## Quick start (FakeCamera)
 
 ```bash
 pip install -e ".[gui,notebooks]"
@@ -46,23 +50,57 @@ viewport.start()
 app.exec()
 ```
 
+`FakeCamera` implements the optional exposure / ROI / trigger contract so those viewport panels appear without hardware.
+
 **Power meter:** click *Power meter* on the viewport. Two movable ROIs appear (red / blue); a second window plots their intensity sums vs frame index, tracks the running max with a white line, and has *Reset max*. Closing that window exits power-meter mode.
+
+## Allied Vision (Vimba X)
+
+Requires Allied Vision Vimba X / `vmbpy` installed on the machine.
+
+```python
+from alliedvision.VimbaX import VimbaXInterface, VimbaXCamera
+from cameras import pyVimbaX
+from cameras.ui import CameraViewport
+
+iface = VimbaXInterface()
+iface.discover()
+raw = iface.get_camera(0)          # or pick by index from the discovery list
+cam = VimbaXCamera(raw)            # opens the device; owns Exposure / ROI / Trigger
+
+viewport_cam = pyVimbaX(cam)       # Camera-ABC adapter for the viewport
+viewport = CameraViewport(viewport_cam)
+viewport.show()
+viewport.start()
+
+# When finished: stop the viewport, then destroy the Vimba camera you built
+viewport.stop()
+cam.destroy()
+iface.close()
+```
+
+`pyVimbaX` wraps an already-constructed `VimbaXCamera` for streaming into the viewport. Exposure / ROI / trigger on the ABC adapter are not wired yet — use `cam.exposure` / `cam.roi` / `cam.trigger` (or `FakeCamera` for the panels).
+
+See `test/camera_test.ipynb` for a full discovery → stream → viewport walkthrough.
 
 ## Making a camera compatible with the viewport
 
-`CameraViewport` only talks to the `Camera` ABC (`cameras.utilities.base.Camera`). Your hardware does not need to be written for this package: wrap any existing camera object (SDK handle, vendor class, …) in a thin `Camera` subclass and forward calls.
+`CameraViewport` only talks to the `Camera` ABC (`cameras.utilities.base.Camera`). Wrap any hardware in a `Camera` subclass — that file is the full contract. Leave optional methods at their defaults (`None` / no-op) and the UI simply hides those panels.
 
 ### Methods the viewport uses
 
 | Member | When / why |
 | --- | --- |
-| `name` | Window / toolbar labels |
-| `width`, `height` | Layout, image buffer, ROI defaults |
-| `bit_depth` | Display levels `(0, 2**bit_depth - 1)` |
-| `is_open` / `open()` | Start button opens the device if needed |
-| `is_streaming` / `start_stream()` / `stop_stream()` | Start / Stop acquisition |
+| `name` | Window title |
+| `width`, `height` | Layout, image buffer |
+| `bit_depth` | Display levels + status bar |
+| `is_open` / `open()` | Start opens the device if needed |
+| `is_streaming` / `start_stream()` / `stop_stream()` | Streaming toggle |
 | `grab_frame()` | Each refresh: mono `HxW` `ndarray` |
-| `stats()` → `FrameStats` | Status bar: `fps`, `last_frame_index` |
+| `stats()` → `FrameStats` | Status bar fps / frame index |
+| **Optional exposure** (`exposure_time_*`, `set_exposure_time`) | Override → Exposure panel; leave `None` → hidden |
+| **Optional ROI** (`roi_*`, `set_roi`, `refresh_geometry`) | Override → ROI configurator; `roi_width_max is None` → hidden |
+| **Optional trigger** (`trigger_modes`, `set_trigger_mode`, `fire_software_trigger`) | Override → Trigger panel; `None` / `[]` → hidden |
 
 `close()` is part of the ABC (context manager / cleanup). The viewport stops streaming on close; call `close()` yourself when tearing down the device.
 
@@ -128,7 +166,7 @@ Then:
 viewport = CameraViewport(MyVendorCamera(foreign_device))
 ```
 
-Implementations that live in this repo go under `backends/` (see `FakeCamera`).
+Implementations that live in this repo go under `backends/` (see `FakeCamera`, `pyVimbaX`).
 
 ## Installation
 
@@ -152,6 +190,8 @@ conda env create -f build/environment.yml
 conda activate camera_env
 pip install -e ".[gui,notebooks]"
 ```
+
+Allied Vision also needs Vimba X / `vmbpy` on the host (not declared as a pip extra).
 
 ## Versioning and releasing
 

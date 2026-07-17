@@ -7,6 +7,7 @@ import time
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QTimer
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QGroupBox,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cameras.ui.camera_controls import CameraControlPanel
 from cameras.ui.tools import PowerMeterWindow
 from cameras.ui.utilities import FrameViewBox, crop_roi
 from cameras.utilities import Camera
@@ -78,38 +80,58 @@ class CameraViewport(QMainWindow):
             "camfps: 0  viewportfps: 0  frame: 0    |  "
             "Ctrl+wheel zoom · Ctrl+drag zoom box · left-drag pan · Reset view"
         )
-        self._start_btn = QPushButton("Start")
-        self._stop_btn = QPushButton("Stop")
+        self._stream_status = QLabel()
+        self._stream_status.setFont(QFont(self._stream_status.font().family(), -1, QFont.Weight.Bold))
+        self._bit_label = QLabel()
+        self._exposure_range_label = QLabel()
+        self._roi_status_label = QLabel()
+        self._refresh_bit_label()
+        self._refresh_exposure_range_label()
+        self._refresh_roi_status_label()
+        self._set_stream_status(False)
+
         self._power_btn = QPushButton("Power meter")
         self._reset_view_btn = QPushButton("Reset view")
+        self._reset_hist_btn = QPushButton("Reset histogram")
         self._cursor_check = QCheckBox("Cursor intensity")
         self._cursor_check.toggled.connect(self._on_cursor_toggled)
-        self._start_btn.clicked.connect(self.start)
-        self._stop_btn.clicked.connect(self.stop)
         self._power_btn.clicked.connect(self._toggle_power_meter)
         self._reset_view_btn.clicked.connect(self._view.fit_frame)
+        self._reset_hist_btn.clicked.connect(self._reset_histogram)
 
-        camera_box = QGroupBox(f"Camera: {camera.name}")
-        camera_row = QHBoxLayout(camera_box)
-        camera_row.addWidget(self._start_btn)
-        camera_row.addWidget(self._stop_btn)
+        self._camera_panel = CameraControlPanel(camera)
+        self._camera_panel.toggle_stream_clicked.connect(self._toggle_stream)
+        self._camera_panel.geometry_changed.connect(self._sync_frame_geometry)
 
         tools_box = QGroupBox("Tools")
         tools_row = QHBoxLayout(tools_box)
+        tools_row.setContentsMargins(6, 2, 6, 2)
         tools_row.addWidget(self._power_btn)
         tools_row.addWidget(self._cursor_check)
 
         viz_box = QGroupBox("Visualisation")
         viz_row = QHBoxLayout(viz_box)
+        viz_row.setContentsMargins(6, 2, 6, 2)
         viz_row.addWidget(self._reset_view_btn)
+        viz_row.addWidget(self._reset_hist_btn)
 
         controls = QHBoxLayout()
-        controls.addWidget(camera_box)
+        controls.addWidget(self._camera_panel)
         controls.addWidget(tools_box)
         controls.addWidget(viz_box)
         controls.addStretch(1)
 
         status = QHBoxLayout()
+        status.addWidget(self._stream_status)
+        status.addWidget(QLabel(" | "))
+        status.addWidget(self._bit_label)
+        if camera.exposure_time_min is not None:
+            status.addWidget(QLabel(" | "))
+            status.addWidget(self._exposure_range_label)
+        if camera.roi_width_max is not None:
+            status.addWidget(QLabel(" | "))
+            status.addWidget(self._roi_status_label)
+        status.addWidget(QLabel(" | "))
         status.addWidget(self._stats_label)
         status.addStretch(1)
 
@@ -125,20 +147,89 @@ class CameraViewport(QMainWindow):
         self._timer.setInterval(refresh_ms)
         self._timer.timeout.connect(self._update)
 
+    def _toggle_stream(self) -> None:
+        if self.cam.is_streaming:
+            self.stop()
+        else:
+            self.start()
+
     def start(self) -> None:
         if not self.cam.is_open:
             self.cam.open()
+            self._sync_frame_geometry()
         if not self.cam.is_streaming:
             self.cam.start_stream()
         if not self._timer.isActive():
             self._vp_count = 0
             self._vp_t0 = time.perf_counter()
             self._timer.start()
+        self._camera_panel.set_streaming(True)
+        self._set_stream_status(True)
 
     def stop(self) -> None:
         self._timer.stop()
         if self.cam.is_streaming:
             self.cam.stop_stream()
+        self._camera_panel.set_streaming(False)
+        self._set_stream_status(False)
+
+    def _set_stream_status(self, streaming: bool) -> None:
+        if streaming:
+            self._stream_status.setText("Streaming")
+            self._stream_status.setStyleSheet("color: #1a7f37; font-weight: bold;")
+        else:
+            self._stream_status.setText("Stopped")
+            self._stream_status.setStyleSheet("color: #cf222e; font-weight: bold;")
+
+    def _refresh_bit_label(self) -> None:
+        self._bit_label.setText(f"{self.cam.bit_depth}-bit")
+
+    def _refresh_exposure_range_label(self) -> None:
+        cam = self.cam
+        if cam.exposure_time_min is None or cam.exposure_time_max is None:
+            self._exposure_range_label.clear()
+            return
+        units = cam.exposure_units
+        suffix = f" {units}" if units else ""
+        self._exposure_range_label.setText(
+            f"exposure [{cam.exposure_time_min:g}–{cam.exposure_time_max:g}]{suffix}"
+        )
+
+    def _refresh_roi_status_label(self) -> None:
+        cam = self.cam
+        if cam.roi_width is None or cam.roi_height is None:
+            self._roi_status_label.clear()
+            return
+        ox = cam.roi_offset_x if cam.roi_offset_x is not None else 0
+        oy = cam.roi_offset_y if cam.roi_offset_y is not None else 0
+        self._roi_status_label.setText(
+            f"ROI W {cam.roi_width}  H {cam.roi_height}  OX {ox}  OY {oy}"
+        )
+
+    def _reset_histogram(self) -> None:
+        """Restore display levels to the full bit-depth range."""
+        levels = (0, (2**self.cam.bit_depth) - 1)
+        self._img.setLevels(*levels)
+        hist = getattr(self._img, "ui", None)
+        if hist is not None and hasattr(hist, "histogram"):
+            hist.histogram.setHistogramRange(*levels)
+
+    def _sync_frame_geometry(self) -> None:
+        """Update view / levels after ROI or open() changes frame size."""
+        w, h = self.cam.width, self.cam.height
+        levels = (0, (2**self.cam.bit_depth) - 1)
+        self._img.setLevels(*levels)
+        self._view.set_frame_size(w, h)
+        self._refresh_bit_label()
+        self._refresh_roi_status_label()
+        if self._last_frame is None or self._last_frame.shape[:2] != (h, w):
+            placeholder = np.zeros((h, w), dtype=np.float32)
+            self._img.setImage(
+                placeholder,
+                autoHistogramRange=False,
+                autoLevels=False,
+                autoRange=False,
+            )
 
     def _on_cursor_toggled(self, checked: bool) -> None:
         if not checked:

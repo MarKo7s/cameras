@@ -6,6 +6,9 @@ implemented (non-``None``); see ``cameras.utilities.base.Camera``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+import numpy as np
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QComboBox,
@@ -42,9 +45,15 @@ class CameraControlPanel(QWidget):
     toggle_stream_clicked = Signal()
     geometry_changed = Signal()
 
-    def __init__(self, camera: Camera, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        camera: Camera,
+        parent: QWidget | None = None,
+        frame_provider: Callable[[], np.ndarray | None] | None = None,
+    ) -> None:
         super().__init__(parent)
         self._cam = camera
+        self._frame_provider = frame_provider
         self._roi_cfg: ROIConfigurator | None = None
         self._roi_btn: QPushButton | None = None
         self._streaming = False
@@ -88,8 +97,7 @@ class CameraControlPanel(QWidget):
         spin.setValue(int(round(cam.exposure_time or lo)))
         if units:
             spin.setSuffix(f" {units}")
-        span = max(hi - lo, 1)
-        spin.setSingleStep(max(span // 1000, 1))
+        spin.setSingleStep(10)
         digits = max(4, len(str(hi)))
         unit_extra = (len(units) + 1) if units else 0
         spin.setMinimumWidth(24 + (digits + unit_extra) * 9 + 28)
@@ -120,7 +128,8 @@ class CameraControlPanel(QWidget):
             self._roi_cfg.activateWindow()
             return
 
-        dlg = ROIConfigurator(cam, parent=self)
+        background = self._frame_provider() if self._frame_provider is not None else None
+        dlg = ROIConfigurator(cam, parent=self, background=background)
         self._roi_cfg = dlg
         dlg.applied.connect(lambda *_: self.geometry_changed.emit())
         dlg.finished.connect(lambda _=None: setattr(self, "_roi_cfg", None))

@@ -11,13 +11,16 @@ from ..utilities.base import Camera
 from ..utilities.errors import CameraNotOpenError, CameraNotStreamingError
 from ..utilities.types import FrameStats
 
+_TRIGGER_MODES = ["freeRun", "software", "external"]
+
 
 class pyVimbaX(Camera):
     """Thin Camera-ABC wrapper around an already-open VimbaXCamera.
 
-    Exposure / ROI / trigger are not exposed on this adapter yet — use
-    ``FakeCamera`` to exercise those viewport panels, or the underlying
-    ``VimbaXCamera`` feature objects directly.
+    Adapts Exposure, sensor ROI, and simplified trigger modes
+    (``freeRun`` / ``software`` / ``external``) for the viewport.
+    GPIO line selection, TriggerSelector, and other advanced trigger
+    settings stay on ``VimbaXCamera.trigger`` for programmatic setup.
     """
 
     def __init__(self, cam: VimbaXCamera) -> None:
@@ -29,11 +32,7 @@ class pyVimbaX(Camera):
 
     def open(self) -> None:
         """Cache geometry from the underlying Vimba device (already opened)."""
-        vmb = self._cam._cam
-        self._height = int(vmb.Height.get())
-        self._width = int(vmb.Width.get())
-        info = get_pixel_format_info(vmb.get_pixel_format())
-        self._bit_depth = int(info["bits"])
+        self.refresh_geometry()
         self._open = True
 
     def close(self) -> None:
@@ -91,3 +90,128 @@ class pyVimbaX(Camera):
         buf = getattr(self._cam, "_buffer", None)
         last = int(buf._camera_frame_counter) if buf is not None else 0
         return FrameStats(fps=float(self._cam._fps), last_frame_index=last)
+
+    # --- Exposure --------------------------------------------------------
+
+    @property
+    def exposure_time_min(self) -> float:
+        return float(self._cam.exposure.min)
+
+    @property
+    def exposure_time_max(self) -> float:
+        return float(self._cam.exposure.max)
+
+    @property
+    def exposure_time(self) -> float:
+        return float(self._cam.exposure.get())
+
+    @property
+    def exposure_units(self) -> str | None:
+        return self._cam.exposure.units
+
+    def set_exposure_time(self, value: float) -> None:
+        self._cam.exposure.set(value)
+
+    # --- Sensor ROI ------------------------------------------------------
+
+    @property
+    def roi_width_min(self) -> int:
+        return int(self._cam.roi.width_min)
+
+    @property
+    def roi_width_max(self) -> int:
+        """Full sensor width (WidthMax), not the current GenICam Width range max."""
+        return int(self._cam.roi.sensor_width)
+
+    @property
+    def roi_height_min(self) -> int:
+        return int(self._cam.roi.height_min)
+
+    @property
+    def roi_height_max(self) -> int:
+        """Full sensor height (HeightMax), not the current GenICam Height range max."""
+        return int(self._cam.roi.sensor_height)
+
+    @property
+    def roi_offset_x_min(self) -> int:
+        return int(self._cam.roi.offset_x_min)
+
+    @property
+    def roi_offset_x_max(self) -> int:
+        return int(self._cam.roi.offset_x_max)
+
+    @property
+    def roi_offset_y_min(self) -> int:
+        return int(self._cam.roi.offset_y_min)
+
+    @property
+    def roi_offset_y_max(self) -> int:
+        return int(self._cam.roi.offset_y_max)
+
+    @property
+    def roi_width(self) -> int:
+        return int(self._cam.roi.width)
+
+    @property
+    def roi_height(self) -> int:
+        return int(self._cam.roi.height)
+
+    @property
+    def roi_offset_x(self) -> int:
+        return int(self._cam.roi.offset_x)
+
+    @property
+    def roi_offset_y(self) -> int:
+        return int(self._cam.roi.offset_y)
+
+    def set_roi(self, width: int, height: int, offset_x: int, offset_y: int) -> None:
+        self._cam.roi.set(width, height, offset_x, offset_y)
+        self.refresh_geometry()
+
+    def refresh_geometry(self) -> None:
+        """Re-read cached frame size / bit depth after ROI or open()."""
+        vmb = self._cam._cam
+        w, h, _, _ = self._cam.roi.get()
+        self._width = int(w)
+        self._height = int(h)
+        info = get_pixel_format_info(vmb.get_pixel_format())
+        self._bit_depth = int(info["bits"])
+        self._cam.roi.refresh_limits()
+
+    # --- Trigger ---------------------------------------------------------
+
+    @property
+    def trigger_modes(self) -> list[str]:
+        return list(_TRIGGER_MODES)
+
+    @property
+    def trigger_mode(self) -> str:
+        trig = self._cam.trigger
+        mode = trig.get_mode()
+        if mode == "Off":
+            return "freeRun"
+        source = trig.get_source()
+        if source == "Software":
+            return "software"
+        return "external"
+
+    def set_trigger_mode(self, mode: str) -> None:
+        if mode not in _TRIGGER_MODES:
+            return
+        was_streaming = self.is_streaming
+        if was_streaming:
+            self.stop_stream()
+        try:
+            trig = self._cam.trigger
+            if mode == "freeRun":
+                trig.freeRun()
+            elif mode == "software":
+                trig.softwareTrigger()
+            else:
+                trig.externalTrigger()
+        finally:
+            if was_streaming:
+                self.start_stream()
+
+    def fire_software_trigger(self) -> None:
+        self._cam.trigger.trigger_frame()

@@ -142,6 +142,7 @@ class VimbaXCamera:
 
 
 
+
     #! Destroy the camera
 
     def _camera_connected(self):

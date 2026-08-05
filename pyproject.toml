@@ -1,6 +1,6 @@
 [project]
 name = "cameras"
-version = "0.1.0"
+version = "0.2.0"
 description = "ModeLab camera abstraction, FakeCamera, and PySide6/pyqtgraph viewport"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -12,6 +12,7 @@ dependencies = [
 gui = [
   "PySide6>=6.5",
   "pyqtgraph>=0.13",
+  "scipy>=1.11",
 ]
 notebooks = [
   "jupyter>=1.0",
@@ -29,6 +30,7 @@ build-backend = "setuptools.build_meta"
 package-dir = {"cameras" = "."}
 packages = [
   "cameras",
+  "cameras.analysis",
   "cameras.utilities",
   "cameras.backends",
   "cameras.ui",

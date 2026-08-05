@@ -22,7 +22,12 @@ class ROIConfigurator(QDialog):
 
     applied = Signal(int, int, int, int)  # width, height, offset_x, offset_y
 
-    def __init__(self, cam: Camera, parent=None) -> None:
+    def __init__(
+        self,
+        cam: Camera,
+        parent=None,
+        background: np.ndarray | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("ROI configurator")
         self._cam = cam
@@ -56,16 +61,17 @@ class ROIConfigurator(QDialog):
             maxYRange=y1 - y0,
         )
 
-        canvas = np.full((self._sensor_h, self._sensor_w), 40, dtype=np.uint8)
-        self._img = pg.ImageItem(canvas, axisOrder="row-major")
-        self._vb.addItem(self._img)
-
         ox0 = int(cam.roi_offset_x or 0)
         oy0 = int(cam.roi_offset_y or 0)
         w0 = int(cam.roi_width or self._sensor_w)
         h0 = int(cam.roi_height or self._sensor_h)
         w_min = int(cam.roi_width_min or 1)
         h_min = int(cam.roi_height_min or 1)
+
+        canvas = np.full((self._sensor_h, self._sensor_w), 40, dtype=np.uint8)
+        self._paste_frame(canvas, background, ox0, oy0, w0, h0, cam.bit_depth)
+        self._img = pg.ImageItem(canvas, axisOrder="row-major")
+        self._vb.addItem(self._img)
 
         self._roi = pg.ROI(
             [ox0, oy0],
@@ -136,6 +142,44 @@ class ROIConfigurator(QDialog):
             yRange=(-m, self._sensor_h + m),
             padding=0.0,
         )
+
+    def _paste_frame(
+        self,
+        canvas: np.ndarray,
+        background: np.ndarray | None,
+        ox: int,
+        oy: int,
+        w: int,
+        h: int,
+        bit_depth: int,
+    ) -> None:
+        """Overlay last frame on gray canvas at ROI status OX/OY.
+
+        Uses status W/H when the frame matches; otherwise pastes the frame's
+        own shape at OX/OY if it still fits on the sensor.
+        """
+        if background is None:
+            return
+        bg = np.asarray(background)
+        if bg.ndim > 2:
+            bg = bg[..., 0]
+        if bg.ndim != 2:
+            return
+        fh, fw = int(bg.shape[0]), int(bg.shape[1])
+        # Prefer ROI status size when it matches the frozen frame.
+        if (fh, fw) == (h, w):
+            ph, pw = h, w
+        else:
+            ph, pw = fh, fw
+        if ox < 0 or oy < 0 or ox + pw > self._sensor_w or oy + ph > self._sensor_h:
+            return
+        patch = bg[:ph, :pw]
+        if patch.dtype != np.uint8:
+            peak = max((2 ** int(bit_depth)) - 1, 1)
+            patch = (np.clip(patch.astype(np.float32) / peak, 0.0, 1.0) * 255.0).astype(
+                np.uint8
+            )
+        canvas[oy : oy + ph, ox : ox + pw] = patch
 
     @staticmethod
     def _spin(lo: int, hi: int, value: int, digits: int) -> QSpinBox:

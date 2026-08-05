@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from vmbpy import CommandFeature, EnumFeature, FloatFeature, IntFeature
+from vmbpy import BoolFeature, CommandFeature, EnumFeature, FloatFeature, IntFeature
 
 
 class VimbaCamera(Protocol):
@@ -11,6 +11,8 @@ class VimbaCamera(Protocol):
     The runtime object has these attributes, but Pyright/basedpyright may not.
     This Protocol tells the type checker which feature attributes are expected.
     """
+
+    def is_streaming(self) -> bool: ...
 
     # Exposure
     ExposureTime: FloatFeature
@@ -34,3 +36,5 @@ class VimbaCamera(Protocol):
     # Line (GPIO) selection/output
     LineSelector: EnumFeature
     LineMode: EnumFeature
+    LineStatus: BoolFeature
+    LineStatusAll: IntFeature

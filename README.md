@@ -9,6 +9,7 @@ Repository: [github.com/MarKo7s/cameras](https://github.com/MarKo7s/cameras)
 ```
 cameras/                    # pip package root (import cameras)
 ├── utilities/              # Camera ABC, types, errors, ring buffer
+├── analysis/               # headless beam-waist fit (no Qt)
 ├── backends/               # FakeCamera, pyVimbaX (Allied Vision)
 ├── alliedvision/           # Vimba X helpers (not required for FakeCamera)
 │   ├── VimbaX.py           # VimbaXInterface / VimbaXCamera
@@ -18,14 +19,14 @@ cameras/                    # pip package root (import cameras)
 │   ├── viewport.py         # CameraViewport
 │   ├── camera_controls.py  # exposure / trigger panel
 │   ├── roi_configurator.py
-│   ├── tools/              # power meter, …
+│   ├── tools/              # power meter, cross section, beam waist, …
 │   └── utilities/          # FrameViewBox, ROI helpers
 ├── test/
 ├── pyproject.toml          # version source (must stay at repo root for pip/git)
-└── build/                  # packaging extras
-    ├── CHANGELOG.md
-    ├── environment.yml
-    └── scripts/release.py
+├── CHANGELOG.md           # release history
+├── environment.yml        # conda env skeleton
+└── scripts/               # release helper
+    └── release.py
 ```
 
 `backends/` holds ABC adapters. Public imports stay simple: `from cameras import FakeCamera, pyVimbaX`. Upper modules should depend only on `Camera`.
@@ -53,6 +54,10 @@ app.exec()
 `FakeCamera` implements the optional exposure / ROI / trigger contract so those viewport panels appear without hardware.
 
 **Power meter:** click *Power meter* on the viewport. Two movable ROIs appear (red / blue); a second window plots their intensity sums vs frame index, tracks the running max with a white line, and has *Reset max*. Closing that window exits power-meter mode.
+
+**Cross section:** click *Cross section* in Tools. Cyan/amber crosshairs appear on the viewport; drag them to choose the cut. A second window plots the live 1D horizontal (along \(x\) at \(y\)) and vertical (along \(y\) at \(x\)) profiles, with peak readouts. Closing that window removes the crosshairs.
+
+**BeamWaist meter:** click *BeamWaist meter* in Tools. Same dual ROIs feed a headless 2D Gaussian fit (`cameras.analysis`). The tool window shows each crop with a waist circle (\(w_r=\sqrt{w_x\,w_y}\)), interpolated x/y cuts vs dashed fit, and a live evolution plot that tracks the running **min** of \(w_r\) plus a *Snapshot* white reference line for collimation. Optional pixel pitch (µm) scales the evolution axis; Enable A/B skips empty ROIs.
 
 ## Allied Vision (Vimba X)
 
@@ -173,7 +178,7 @@ Implementations that live in this repo go under `backends/` (see `FakeCamera`, `
 Tagged release (when published):
 
 ```bash
-pip install "cameras @ git+https://github.com/MarKo7s/cameras.git@v0.1.0"
+pip install "cameras @ git+https://github.com/MarKo7s/cameras.git@v0.2.0"
 ```
 
 Editable local install:
@@ -186,7 +191,7 @@ pip install -e ".[gui,notebooks]"
 Conda env skeleton:
 
 ```bash
-conda env create -f build/environment.yml
+conda env create -f environment.yml
 conda activate camera_env
 pip install -e ".[gui,notebooks]"
 ```
@@ -196,16 +201,16 @@ Allied Vision also needs Vimba X / `vmbpy` on the host (not declared as a pip ex
 ## Versioning and releasing
 
 - Single version source: `[project].version` in root `pyproject.toml`
-- Changelog: `build/CHANGELOG.md`
+- Changelog: `CHANGELOG.md`
 - `__version__` is read from installed package metadata
-- Bump version in `pyproject.toml`, add `## [X.Y.Z]` in `build/CHANGELOG.md`, commit, then:
+- Bump version in `pyproject.toml`, add `## [X.Y.Z]` in `CHANGELOG.md`, commit, then:
 
 ```bash
-python build/scripts/release.py --from-changelog
+python scripts/release.py --from-changelog
 ```
 
 Dry run:
 
 ```bash
-python build/scripts/release.py --from-changelog --dry-run
+python scripts/release.py --from-changelog --dry-run
 ```

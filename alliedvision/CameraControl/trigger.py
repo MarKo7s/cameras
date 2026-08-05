@@ -133,6 +133,17 @@ class Trigger:
     def get_GPIO_mode(self) -> str:
         return self._cam.LineMode.get().as_tuple()[0]
 
+    def get_GPIO_status(self) -> List[bool]:
+        """Get the status of the selected GPIO as [Line0, Line1, Line2, Line3] """
+
+        mask_bin = self._cam.LineStatusAll.get()
+        _msk = [1, 2, 4, 8]
+        line_status = []
+        for m in _msk:
+            line_status.append(bool(mask_bin & m))
+
+        return line_status
+
     def set_selector(self, selector: str):
         if selector not in self._selector_entries:
             print(f'Attempted to set selector to {selector} but it is not in the available entries ({self._selector_entries})')
@@ -182,3 +193,4 @@ class Trigger:
 
         self._cam.LineMode.set(GPIO_mode)
         self.GPIO_mode = self.get_GPIO_mode()
+

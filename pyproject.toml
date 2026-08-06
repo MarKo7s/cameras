@@ -1,6 +1,6 @@
 [project]
 name = "cameras"
-version = "0.2.0"
+version = "0.2.1"
 description = "ModeLab camera abstraction, FakeCamera, and PySide6/pyqtgraph viewport"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -27,7 +27,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-package-dir = {"cameras" = "."}
+package-dir = {"cameras" = ".", "alliedvision" = "alliedvision"}
 packages = [
   "cameras",
   "cameras.analysis",
@@ -36,4 +36,10 @@ packages = [
   "cameras.ui",
   "cameras.ui.tools",
   "cameras.ui.utilities",
+  "cameras.alliedvision",
+  "cameras.alliedvision.CameraControl",
+  "cameras.alliedvision.utilities",
+  "alliedvision",
+  "alliedvision.CameraControl",
+  "alliedvision.utilities",
 ]

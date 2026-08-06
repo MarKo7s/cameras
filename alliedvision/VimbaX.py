@@ -2,11 +2,11 @@ from vmbpy import VmbSystem, VmbCameraError, Camera, Stream, Frame, FrameStatus
 from threading import Lock
 from time import perf_counter_ns
 
-from alliedvision.utilities.pixelTypes import get_pixel_format_info
-from utilities.buffers import RingBuffer
-from utilities.logger_helper import CameraLogger
+from cameras.utilities.buffers import RingBuffer
+from cameras.utilities.logger_helper import CameraLogger
 
-from alliedvision.CameraControl import Exposure, ROI, Trigger
+from .utilities.pixelTypes import get_pixel_format_info
+from .CameraControl import Exposure, ROI, Trigger
 
 class VimbaXCamera:
     def __init__(self, vmb_cam, ring_buffer_size: int = 10, camera_buffer_size: int = 10):

@@ -1,6 +1,9 @@
-from typing import List
+from __future__ import annotations
 
-from typings.cameras.backends.AlliedVision import VimbaCamera
+from typing import TYPE_CHECKING, List
+
+if TYPE_CHECKING:
+    from typings.cameras.backends.AlliedVision import VimbaCamera
 
 
 class Trigger:

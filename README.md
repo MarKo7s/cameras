@@ -64,7 +64,8 @@ app.exec()
 Requires Allied Vision Vimba X / `vmbpy` installed on the machine.
 
 ```python
-from alliedvision.VimbaX import VimbaXInterface, VimbaXCamera
+from cameras.alliedvision import VimbaXInterface, VimbaXCamera
+# still supported: from alliedvision.VimbaX import VimbaXInterface, VimbaXCamera
 from cameras import pyVimbaX
 from cameras.ui import CameraViewport
 

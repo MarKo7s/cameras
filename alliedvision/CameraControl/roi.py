@@ -1,6 +1,9 @@
-from typing import Tuple
+from __future__ import annotations
 
-from typings.cameras.backends.AlliedVision import VimbaCamera
+from typing import TYPE_CHECKING, Tuple
+
+if TYPE_CHECKING:
+    from typings.cameras.backends.AlliedVision import VimbaCamera
 
 
 class ROI:

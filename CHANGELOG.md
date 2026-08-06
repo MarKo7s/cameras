@@ -4,6 +4,20 @@ All notable changes to cameras are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.1] - 2026-08-06
+
+### Fixed
+
+- Package `cameras.alliedvision` (and subpackages) so Vimba X helpers install with pip.
+- Keep top-level `alliedvision` installable for existing notebooks (`from alliedvision.VimbaX import …`).
+- Use package-relative / `cameras.utilities` imports in Vimba X modules so installed imports resolve.
+- Defer `typings` Protocol imports behind `TYPE_CHECKING` in CameraControl (no runtime typings dependency).
+- Lazy-load `pyVimbaX` / Vimba X exports so `FakeCamera` imports without host `vmbpy`.
+
+### Added
+
+- Public re-exports: `from cameras.alliedvision import VimbaXInterface, VimbaXCamera`.
+
 ## [0.2.0] - 2026-08-05
 
 ### Added

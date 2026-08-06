@@ -189,7 +189,7 @@ cd hardware/Camera
 pip install -e ".[gui,notebooks]"
 ```
 
-Conda env skeleton:
+Conda env skeleton (**Python + pip only** via conda; install the package with pip so conda Qt does not clash with PySide6):
 
 ```bash
 conda env create -f environment.yml

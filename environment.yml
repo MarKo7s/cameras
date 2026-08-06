@@ -2,7 +2,10 @@ name: camera_env
 channels:
   - defaults
 dependencies:
+  # Conda: Python + pip only. Install cameras (and numpy/matplotlib/etc.) with pip
+  # so conda Qt DLLs do not conflict with pip PySide6 on Windows.
   - python=3.11
   - pip
-  # After create, install VmbPy from the local Vimba X wheel (see README).
-  # Optional notebook tooling: pip install jupyter ipywidgets
+  # After create:
+  #   pip install -e ".[gui,notebooks]"
+  #   pip install "C:/Program Files/Allied Vision/Vimba X/api/python/vmbpy-1.2.1-py3-none-win_amd64.whl"

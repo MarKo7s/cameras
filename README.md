@@ -65,7 +65,6 @@ Requires Allied Vision Vimba X / `vmbpy` installed on the machine.
 
 ```python
 from cameras.alliedvision import VimbaXInterface, VimbaXCamera
-# still supported: from alliedvision.VimbaX import VimbaXInterface, VimbaXCamera
 from cameras import pyVimbaX
 from cameras.ui import CameraViewport
 
@@ -179,7 +178,7 @@ Implementations that live in this repo go under `backends/` (see `FakeCamera`, `
 Tagged release (when published):
 
 ```bash
-pip install "cameras @ git+https://github.com/MarKo7s/cameras.git@v0.2.0"
+pip install "cameras @ git+https://github.com/MarKo7s/cameras.git@v0.3.0"
 ```
 
 Editable local install:

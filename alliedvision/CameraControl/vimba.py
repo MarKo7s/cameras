@@ -1,23 +1,21 @@
+"""Structural type for the vmbpy camera object used by these wrappers."""
+
 from typing import Protocol
 
 from vmbpy import BoolFeature, CommandFeature, EnumFeature, FloatFeature, IntFeature
 
 
 class VimbaCamera(Protocol):
-    """
-    Structural typing for the VmbPy Camera object as used by this project.
+    """GenICam features this package reads off a vmbpy camera.
 
-    VmbPy exposes GenICam features dynamically (as attributes like `cam.LineSelector`).
-    The runtime object has these attributes, but Pyright/basedpyright may not.
-    This Protocol tells the type checker which feature attributes are expected.
+    vmbpy creates those attributes at runtime (``cam.ExposureTime``, ``cam.Width``, …).
+    This protocol is imported only under ``TYPE_CHECKING``.
     """
 
     def is_streaming(self) -> bool: ...
 
-    # Exposure
     ExposureTime: FloatFeature
 
-    # ROI / geometry
     Width: IntFeature
     WidthMax: IntFeature
     Height: IntFeature
@@ -25,7 +23,6 @@ class VimbaCamera(Protocol):
     OffsetX: IntFeature
     OffsetY: IntFeature
 
-    # Triggering / GPIO
     TriggerSelector: EnumFeature
     TriggerSource: EnumFeature
     TriggerMode: EnumFeature
@@ -33,7 +30,6 @@ class VimbaCamera(Protocol):
     AcquisitionMode: EnumFeature
     TriggerSoftware: CommandFeature
 
-    # Line (GPIO) selection/output
     LineSelector: EnumFeature
     LineMode: EnumFeature
     LineStatus: BoolFeature

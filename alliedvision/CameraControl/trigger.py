@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, List
 
 if TYPE_CHECKING:
-    from typings.cameras.backends.AlliedVision import VimbaCamera
+    from .vimba import VimbaCamera
 
 
 class Trigger:

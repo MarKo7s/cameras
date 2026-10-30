@@ -2,8 +2,8 @@ from vmbpy import VmbSystem, VmbCameraError, Camera, Stream, Frame, FrameStatus
 from threading import Lock
 from time import perf_counter_ns
 
-from cameras.utilities.buffers import RingBuffer
-from cameras.utilities.logger_helper import CameraLogger
+from ..utilities.buffers import RingBuffer
+from ..utilities.logger_helper import CameraLogger
 
 from .utilities.pixelTypes import get_pixel_format_info
 from .CameraControl import Exposure, ROI, Trigger

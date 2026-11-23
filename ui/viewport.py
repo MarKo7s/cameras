@@ -19,11 +19,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cameras.ui.camera_controls import CameraControlPanel
-from cameras.ui.tools import BeamWaistWindow, CrossSectionWindow, PowerMeterWindow
-from cameras.ui.tools.cross_section import COLOR_HLINE, COLOR_VLINE
-from cameras.ui.utilities import FrameViewBox, crop_roi
-from cameras.utilities import Camera
+# from cameras.ui.camera_controls import CameraControlPanel
+# from cameras.ui.tools import BeamWaistWindow, CrossSectionWindow, PowerMeterWindow
+# from cameras.ui.tools.cross_section import COLOR_HLINE, COLOR_VLINE
+# from cameras.ui.utilities import FrameViewBox, crop_roi
+# from cameras.utilities import Camera
+
+from .camera_controls import CameraControlPanel
+from .tools import BeamWaistWindow, CrossSectionWindow, PowerMeterWindow
+from .tools.cross_section import COLOR_HLINE, COLOR_VLINE
+from .utilities import FrameViewBox, crop_roi
+from ..utilities import Camera
 
 
 class CameraViewport(QMainWindow):

@@ -1,6 +1,6 @@
 # cameras
 
-ModeLab camera package: vendor-agnostic `Camera` ABC, concrete backends (`FakeCamera`, Allied Vision / Vimba X), and a lean PySide6/pyqtgraph viewport with optional exposure, ROI, and trigger panels.
+ModeLab camera package: vendor-agnostic `Camera` ABC, concrete backends (`FakeCamera`, Allied Vision / Vimba X), and a lean PySide6/pyqtgraph viewport with optional exposure, averaging, ROI, and trigger panels.
 
 Repository: [github.com/MarKo7s/cameras](https://github.com/MarKo7s/cameras)
 
@@ -51,7 +51,7 @@ viewport.start()
 app.exec()
 ```
 
-`FakeCamera` implements the optional exposure / ROI / trigger contract so those viewport panels appear without hardware.
+`FakeCamera` implements the optional exposure / ROI / trigger contract so those viewport panels appear without hardware. Averaging is opt-in per backend (`pyVimbaX` supports it).
 
 **Power meter:** click *Power meter* on the viewport. Two movable ROIs appear (red / blue); a second window plots their intensity sums vs frame index, tracks the running max with a white line, and has *Reset max*. Closing that window exits power-meter mode.
 
@@ -84,7 +84,7 @@ cam.destroy()
 iface.close()
 ```
 
-`pyVimbaX` wraps an already-constructed `VimbaXCamera` for streaming into the viewport. Exposure / ROI / trigger on the ABC adapter are not wired yet — use `cam.exposure` / `cam.roi` / `cam.trigger` (or `FakeCamera` for the panels).
+`pyVimbaX` wraps an already-constructed `VimbaXCamera` for streaming into the viewport and exposes exposure, ROI, trigger (`freeRun` / `software` / `external`), and optional frame averaging for the control panels. Advanced Vimba trigger lines and buffer sizing stay on `cam.trigger` / `VimbaXCamera.setRingBufferSize` / `setCameraBufferSize`.
 
 See `test/camera_test.ipynb` for a full discovery → stream → viewport walkthrough.
 
@@ -104,6 +104,7 @@ See `test/camera_test.ipynb` for a full discovery → stream → viewport walkth
 | `grab_frame()` | Each refresh: mono `HxW` `ndarray` |
 | `stats()` → `FrameStats` | Status bar fps / frame index |
 | **Optional exposure** (`exposure_time_*`, `set_exposure_time`) | Override → Exposure panel; leave `None` → hidden |
+| **Optional averaging** (`is_averaging_supported`, `averaging_*`, `set_averaging`) | Override → Averaging panel; leave `False` → hidden |
 | **Optional ROI** (`roi_*`, `set_roi`, `refresh_geometry`) | Override → ROI configurator; `roi_width_max is None` → hidden |
 | **Optional trigger** (`trigger_modes`, `set_trigger_mode`, `fire_software_trigger`) | Override → Trigger panel; `None` / `[]` → hidden |
 
@@ -178,7 +179,7 @@ Implementations that live in this repo go under `backends/` (see `FakeCamera`, `
 Tagged release (when published):
 
 ```bash
-pip install "cameras @ git+https://github.com/MarKo7s/cameras.git@v0.3.0"
+pip install "cameras @ git+https://github.com/MarKo7s/cameras.git@v0.4.0"
 ```
 
 Editable local install:

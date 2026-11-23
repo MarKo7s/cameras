@@ -40,7 +40,7 @@ def _box(title: str) -> tuple[QGroupBox, QHBoxLayout]:
 
 
 class CameraControlPanel(QWidget):
-    """Peer group boxes: Streaming (toggle) + optional Exposure / ROI / Trigger."""
+    """Peer group boxes: Streaming (toggle) + optional Exposure / Averaging / ROI / Trigger."""
 
     toggle_stream_clicked = Signal()
     geometry_changed = Signal()
@@ -70,6 +70,8 @@ class CameraControlPanel(QWidget):
 
         if camera.exposure_time_min is not None and camera.exposure_time_max is not None:
             row.addWidget(self._build_exposure(camera))
+        if camera.is_averaging_supported:
+            row.addWidget(self._build_averaging(camera))
         if camera.roi_width_max is not None and camera.roi_height_max is not None:
             row.addWidget(self._build_roi(camera))
         if camera.trigger_modes:
@@ -109,6 +111,34 @@ class CameraControlPanel(QWidget):
             cur = cam.exposure_time
             if cur is not None:
                 spin.setValue(int(round(cur)))
+            spin.blockSignals(False)
+
+        spin.valueChanged.connect(_apply)
+        layout.addWidget(spin)
+        return box
+
+    def _build_averaging(self, cam: Camera) -> QGroupBox:
+        box, layout = _box("Averaging")
+        hi = cam.averaging_max if cam.averaging_max is not None else 64
+        hi = max(1, int(hi))
+        current = cam.averaging_count if cam.averaging_count is not None else 1
+
+        spin = QSpinBox()
+        spin.setRange(1, hi)
+        spin.setValue(int(np.clip(current, 1, hi)))
+        spin.setSuffix(" frames")
+        spin.setSingleStep(1)
+        digits = max(2, len(str(hi)))
+        spin.setMinimumWidth(24 + (digits + len(" frames")) * 9 + 28)
+        spin.setMaximumWidth(140)
+
+        def _apply(value: int) -> None:
+            cam.set_averaging(value)
+            cur = cam.averaging_count
+            if cur is None:
+                return
+            spin.blockSignals(True)
+            spin.setValue(int(cur))
             spin.blockSignals(False)
 
         spin.valueChanged.connect(_apply)

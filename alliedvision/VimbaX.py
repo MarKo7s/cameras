@@ -1,5 +1,5 @@
 from vmbpy import VmbSystem, VmbCameraError, Camera, Stream, Frame, FrameStatus
-from threading import Lock
+from threading import Lock, Event
 from time import perf_counter_ns
 
 from ..utilities.buffers import RingBuffer
@@ -9,7 +9,7 @@ from .utilities.pixelTypes import get_pixel_format_info
 from .CameraControl import Exposure, ROI, Trigger
 
 class VimbaXCamera:
-    def __init__(self, vmb_cam, ring_buffer_size: int = 10, camera_buffer_size: int = 10):
+    def __init__(self, vmb_cam, ring_buffer_size: int = 100, camera_buffer_size: int = 10):
         self._cam = vmb_cam
 
         if not self._camera_connected():
@@ -19,7 +19,7 @@ class VimbaXCamera:
         self.name = self._cam.get_name()
         self.serial = self._cam.get_serial()
         self.device_name = self._cam.DeviceFamilyName.get()
-        self._lock = Lock()
+        self._lock = Lock() #Lock for the ring buffer
         self._log = CameraLogger.get(self.id, self.name, self.serial, self.device_name, level = 'INFO')
         
         #! camera control featureS:
@@ -57,9 +57,12 @@ class VimbaXCamera:
 
                 # Push frame into the ring buffer (pointers / counters live on RingBuffer)
                 missing_frame = self._buffer.push(img, frame_id)
+                #! This event is used for other thread to wait if need it as a new frame is ready.
+                #! For instance if we do software trigger, one by one and we want to wait for the frame to be ready before processing it.
+                #! If it up to the user to clear the event.
+                self.trigger._wait_for_new_frame.set() #Signal that a new frame is ready
 
-                # FPS stays on the camera
-                
+                # FPS stays on the camera 
                 self._fps = 1/ ((frame_timestamp - self._frameTimeStamp) * 1e-9) if self._frameTimeStamp is not None else 0
                 self._frameTimeStamp = frame_timestamp
 
@@ -128,6 +131,30 @@ class VimbaXCamera:
         self._prepare_buffer(buffer_size=buffer_count)
         self._reset_fps()
         self._cam.start_streaming(handler = self._on_frame_callback, buffer_count = camera_buffer_count)
+
+    def setRingBufferSize(self, size: int):
+        """Set the size of the circular buffer in RAM
+
+        Args:
+            size (int): New size of the ring buffer
+        """
+        if size < 1:
+            raise ValueError("Ring buffer size must be greater than 0")
+
+        self._ring_buffer_size = size
+        print(f"Ring buffer size set to {size} - It will take effect on the next start_streaming. Stop and start the streaming again to apply the new size.")
+    
+    def setCameraBufferSize(self, size: int):
+        """Set the size of the camera buffer at hte level of the camera (internal buffer)
+
+        Args:
+            size (int): New size of the camera buffer
+        """
+        if size < 1:
+            raise ValueError("Camera buffer size must be greater than 0")
+        self._camera_buffer_size = size
+
+        print(f"Camera buffer size set to {size} - It will take effect on the next start_streaming. Stop and start the streaming again to apply the new size.")
 
     def stop_streaming(self):
         log_message = f"Stopping streaming"

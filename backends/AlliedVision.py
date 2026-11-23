@@ -30,6 +30,9 @@ class pyVimbaX(Camera):
         self._height = 0
         self._bit_depth = 0
 
+        self._averaging_count = 1
+        self._averaging_supported = True
+
     def open(self) -> None:
         """Cache geometry from the underlying Vimba device (already opened)."""
         self.refresh_geometry()
@@ -56,11 +59,18 @@ class pyVimbaX(Camera):
         if not self.is_streaming:
             raise CameraNotStreamingError("start_stream() before grab_frame()")
 
-        result = self._cam.get_tail(1)
+        grab_n = self._averaging_count
+
+        result = self._cam.get_tail(grab_n)
         if result is None:
             raise CameraNotStreamingError("get_tail(1) returned None")
         frames, _ids = result
-        return frames[0]
+        
+        if grab_n == 1:
+            return frames[0]
+        else:
+            return np.mean(frames, axis=0)
+
 
     @property
     def width(self) -> int:
@@ -215,3 +225,23 @@ class pyVimbaX(Camera):
 
     def fire_software_trigger(self) -> None:
         self._cam.trigger.trigger_frame()
+
+    # --- Averaging --------------------------------------------------------
+
+    @property
+    def is_averaging_supported(self) -> bool:
+        return self._averaging_supported
+
+    @property
+    def averaging_count(self) -> int:
+        return self._averaging_count
+
+    @property
+    def averaging_max(self) -> int:
+        """One slot stays free for the next write, matching ``RingBuffer.get_tail``."""
+        return max(1, int(self._cam._ring_buffer_size) - 1)
+
+    def set_averaging(self, count: int) -> None:
+        if count < 1 or not isinstance(count, int):
+            return
+        self._averaging_count = min(int(count), self.averaging_max)

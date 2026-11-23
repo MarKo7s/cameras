@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, List
 
+from threading import Event
+
 if TYPE_CHECKING:
     from .vimba import VimbaCamera
 
@@ -42,6 +44,8 @@ class Trigger:
 
         self._simplified_trigger_modes = ['freeRun', 'software', 'external']
 
+        self._wait_for_new_frame = Event() #Event to signal that a triggered frame is ready
+
     #! Simple trigger modes to run:
 
     #############################Free Run#################################################################
@@ -73,9 +77,21 @@ class Trigger:
         self.set_source('Software')
         self._trigger_on()
 
-    def trigger_frame(self):
-        """ This trigger a new frame manually if the camera is in software trigger mode """
+    def trigger_frame(self, wait_for_frame: bool = False, timeout: float = 1.0):
+        """ This trigger a new frame manually if the camera is in software trigger mode.
+        If wait_for_frame is True, the method will wait for the frame to be ready before returning.
+        If timeout is provided, the method will wait for the frame to be ready for the given timeout.
+        If timeout is not provided, the method will wait forever.
+        """
+        self._wait_for_new_frame.clear() #clear the event, trigger the frame via software trigger and wait until frame is in the buffer
         self._cam.TriggerSoftware.run()
+        if wait_for_frame:
+            _frame_arrived = self._wait_for_new_frame.wait(timeout)
+            if not _frame_arrived:
+                print(f'Timeout waiting for frame to be ready. Frame not arrived after {timeout} seconds')
+                return False
+            return _frame_arrived
+
     #########################Software Trigger###########################################################
 
     #! Advanced configuration methods ####################################################################

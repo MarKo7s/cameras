@@ -4,6 +4,21 @@ All notable changes to cameras are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-11-23
+
+### Added
+
+- Optional frame-averaging contract on `Camera` (`is_averaging_supported`, `averaging_count` / `averaging_max`, `set_averaging`).
+- Viewport Averaging panel (shown when the backend supports it).
+- `pyVimbaX` averaging via ring-buffer `get_tail` mean.
+- Software trigger wait: `Trigger.trigger_frame(wait_for_frame=…, timeout=…)` with frame-ready `Event` from the stream callback.
+- `VimbaXCamera.setRingBufferSize` / `setCameraBufferSize` (apply on next `start_streaming`).
+
+### Changed
+
+- Default Vimba ring buffer size `10` → `100`.
+- `CameraViewport` uses package-relative imports (works under editable and installed layouts).
+
 ## [0.3.0] - 2026-10-30
 
 ### Changed

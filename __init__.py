@@ -6,7 +6,7 @@ from typing import Any
 try:
     __version__ = version("cameras")
 except PackageNotFoundError:
-    __version__ = "0.3.0"
+    __version__ = "0.4.0"
 
 from .backends import FakeCamera
 from .utilities import (

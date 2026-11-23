@@ -1,7 +1,7 @@
 """Vendor-agnostic camera abstract base — contract for viewport / ModeLab wraps.
 
 Required: open/close/stream/grab + geometry + stats.
-Optional (override to enable UI panels): exposure, sensor ROI, trigger.
+Optional (override to enable UI panels): exposure, frame averaging, sensor ROI, trigger.
 Unsupported optionals keep the defaults below (``None`` / no-op); the viewport
 hides those controls.
 """
@@ -175,3 +175,24 @@ class Camera(ABC):
 
     def fire_software_trigger(self) -> None:
         """Fire one software trigger. No-op if unsupported."""
+
+    # --- Optional: frame averaging (``False`` => UI hides Averaging) ------
+
+    @property
+    def is_averaging_supported(self) -> bool:
+        """Return True if grab_frame can average a tail of frames."""
+        return False
+
+    @property
+    def averaging_count(self) -> int | None:
+        """Current tail length, or ``None`` if unsupported."""
+        return None
+
+    @property
+    def averaging_max(self) -> int | None:
+        """Largest tail length the backend can average, or ``None`` if unsupported."""
+        return None
+
+    def set_averaging(self, count: int) -> None:
+        """Set averaging count. No-op if unsupported."""
+        

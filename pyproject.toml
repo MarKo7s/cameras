@@ -1,6 +1,6 @@
 [project]
 name = "cameras"
-version = "0.4.0"
+version = "0.5.0"
 description = "ModeLab camera abstraction, FakeCamera, and PySide6/pyqtgraph viewport"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,6 +17,16 @@ gui = [
 notebooks = [
   "jupyter>=1.0",
   "ipykernel>=6.0",
+]
+# Vendor extras mark intent / future pip pins. Host SDKs stay machine-local:
+# Allied Vision → Vimba X / vmbpy; Xenics → Euresys MultiCam + built CFFI.
+alliedvision = []
+xenics = []
+all_vendors = [
+  "cameras[alliedvision,xenics]",
+]
+full = [
+  "cameras[gui,notebooks,all_vendors]",
 ]
 
 [project.urls]
@@ -39,4 +49,22 @@ packages = [
   "cameras.alliedvision",
   "cameras.alliedvision.CameraControl",
   "cameras.alliedvision.utilities",
+  "cameras.xenics",
+  "cameras.xenics.CameraControl",
+  "cameras.xenics.CameraControl.Cheetah",
+  "cameras.xenics.CameraControl.Bobcat",
+  "cameras.xenics.xenicsSerial",
+  "cameras.xenics.xenicsEuresys",
+  "cameras.xenics.camUtilities",
+  "cameras.xenics.camUtilities.Cheetah",
+  "cameras.xenics.camUtilities.Bobcat",
+]
+
+[tool.setuptools.package-data]
+cameras = [
+  "xenics/camUtilities/Cheetah/*.cam",
+  "xenics/camUtilities/Bobcat/*.cam",
+  "xenics/xenicsEuresys/*.dll",
+  "xenics/xenicsEuresys/*.pyd",
+  "xenics/xenicsSerial/*.pyd",
 ]

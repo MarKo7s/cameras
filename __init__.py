@@ -24,6 +24,7 @@ __all__ = [
     "CameraNotStreamingError",
     "FakeCamera",
     "FrameStats",
+    "pyCheetah",
     "pyVimbaX",
     "__version__",
 ]
@@ -34,4 +35,8 @@ def __getattr__(name: str) -> Any:
         from .backends import pyVimbaX
 
         return pyVimbaX
+    if name == "pyCheetah":
+        from .backends import pyCheetah
+
+        return pyCheetah
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

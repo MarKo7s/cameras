@@ -1,0 +1,8 @@
+Release/
+__pycache__/
+_xenics_serial.c
+_xenics_serial.*.pyd
+*.pyd
+*.obj
+*.exp
+*.lib

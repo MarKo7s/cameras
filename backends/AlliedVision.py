@@ -53,7 +53,7 @@ class pyVimbaX(Camera):
             self._cam.stop_streaming()
 
     def grab_frame(self) -> np.ndarray:
-        """Return the latest mono frame (HxW) via get_tail(n=1)."""
+        """Return the latest mono frame (HxW) via get_tail (non-blocking batch)."""
         if not self._open:
             raise CameraNotOpenError("open() before grab_frame()")
         if not self.is_streaming:
@@ -61,7 +61,8 @@ class pyVimbaX(Camera):
 
         grab_n = self._averaging_count
 
-        result = self._cam.get_tail(grab_n)
+        # Peek only: never wait on / disarm set_batch used by acquisition.
+        result = self._cam.get_tail(grab_n, wait_for_batch=False)
         if result is None:
             raise CameraNotStreamingError("get_tail(1) returned None")
         frames, _ids = result

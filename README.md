@@ -1,6 +1,6 @@
 # cameras
 
-ModeLab camera package: vendor-agnostic `Camera` ABC, concrete backends (`FakeCamera`, Allied Vision / Vimba X), and a lean PySide6/pyqtgraph viewport with optional exposure, averaging, ROI, and trigger panels.
+ModeLab camera package: vendor-agnostic `Camera` ABC, concrete backends (`FakeCamera`, `pyVimbaX`, `pyCheetah`), and a lean PySide6/pyqtgraph viewport with optional exposure, averaging, ROI, and trigger panels.
 
 Repository: [github.com/MarKo7s/cameras](https://github.com/MarKo7s/cameras)
 
@@ -10,11 +10,17 @@ Repository: [github.com/MarKo7s/cameras](https://github.com/MarKo7s/cameras)
 cameras/                    # pip package root (import cameras)
 ├── utilities/              # Camera ABC, types, errors, ring buffer
 ├── analysis/               # headless beam-waist fit (no Qt)
-├── backends/               # FakeCamera, pyVimbaX (Allied Vision)
+├── backends/               # FakeCamera, pyVimbaX, pyCheetah
 ├── alliedvision/           # Vimba X helpers (not required for FakeCamera)
 │   ├── VimbaX.py           # VimbaXInterface / VimbaXCamera
 │   ├── CameraControl/      # Exposure, ROI, Trigger feature wrappers
 │   └── utilities/          # pixel-format helpers
+├── xenics/                 # Xenics Cheetah / Bobcat (host: Euresys MultiCam)
+│   ├── Cheetah.py / BobCat.py
+│   ├── CameraControl/      # per-camera registers + exposure / ROI / trigger
+│   ├── xenicsSerial/       # serial protocol CFFI
+│   ├── xenicsEuresys/      # MultiCam grabber + Camera Link serial
+│   └── camUtilities/       # .cam files
 ├── ui/
 │   ├── viewport.py         # CameraViewport
 │   ├── camera_controls.py  # exposure / trigger panel
@@ -29,7 +35,27 @@ cameras/                    # pip package root (import cameras)
     └── release.py
 ```
 
-`backends/` holds ABC adapters. Public imports stay simple: `from cameras import FakeCamera, pyVimbaX`. Upper modules should depend only on `Camera`.
+`backends/` holds ABC adapters. Public imports stay simple: `from cameras import FakeCamera, pyVimbaX, pyCheetah`. Upper modules should depend only on `Camera`.
+
+## Optional extras
+
+| Extra | Meaning |
+| --- | --- |
+| `gui` | Viewport UI (PySide6 / pyqtgraph / scipy) |
+| `notebooks` | Jupyter + ipykernel |
+| `alliedvision` | Intent to use Allied Vision (host still needs Vimba X / `vmbpy`) |
+| `xenics` | Intent to use Xenics (host still needs MultiCam + built CFFI) |
+| `all_vendors` | `alliedvision` + `xenics` |
+| `full` | `gui` + `notebooks` + `all_vendors` |
+
+Vendor extras are labels (and future pip pins). They do **not** install camera SDKs and do **not** strip the other vendor’s Python code from the package.
+
+```bash
+pip install -e ".[gui]"                      # FakeCamera + viewport
+pip install -e ".[gui,alliedvision]"         # Alvium PC
+pip install -e ".[gui,notebooks,xenics]"     # Cheetah PC
+pip install -e ".[full]"                     # UI + notebooks + both vendors
+```
 
 ## Quick start (FakeCamera)
 
@@ -51,7 +77,7 @@ viewport.start()
 app.exec()
 ```
 
-`FakeCamera` implements the optional exposure / ROI / trigger contract so those viewport panels appear without hardware. Averaging is opt-in per backend (`pyVimbaX` supports it).
+`FakeCamera` implements the optional exposure / ROI / trigger contract so those viewport panels appear without hardware. Averaging is opt-in per backend (`pyVimbaX` and `pyCheetah` support it).
 
 **Power meter:** click *Power meter* on the viewport. Two movable ROIs appear (red / blue); a second window plots their intensity sums vs frame index, tracks the running max with a white line, and has *Reset max*. Closing that window exits power-meter mode.
 
@@ -87,6 +113,35 @@ iface.close()
 `pyVimbaX` wraps an already-constructed `VimbaXCamera` for streaming into the viewport and exposes exposure, ROI, trigger (`freeRun` / `software` / `external`), and optional frame averaging for the control panels. Advanced Vimba trigger lines and buffer sizing stay on `cam.trigger` / `VimbaXCamera.setRingBufferSize` / `setCameraBufferSize`.
 
 See `test/camera_test.ipynb` for a full discovery → stream → viewport walkthrough.
+
+## Xenics (Cheetah)
+
+Requires Euresys MultiCam and built `_euresys` / `_xenics_serial` on the machine. See [`xenics/README.md`](xenics/README.md) for build steps.
+
+```python
+from cameras.xenics import CheetahCamera
+from cameras import pyCheetah
+from cameras.ui import CameraViewport
+
+cam = CheetahCamera(board1=1, board2=0, serialport=1, buffer_size=10000)
+cam.exposure.set(100.0)                       # µs
+cam.trigger.freeRun()                         # or softwareTrigger / externalTrigger
+# cam.trigger.set_external_trigger_source("CC1")  # or "CAM"
+
+viewport_cam = pyCheetah(cam)                 # Camera-ABC adapter for the viewport
+viewport_cam.open()
+viewport = CameraViewport(viewport_cam)
+viewport.show()
+viewport.start()
+
+# When finished:
+viewport.stop()
+viewport_cam.close()
+```
+
+`pyCheetah` wraps an already-constructed `CheetahCamera` for the viewport (exposure, ROI, `freeRun` / `software` / `external`, averaging). CC1 vs CAM routing and buffer sizing stay on the raw camera.
+
+See `test/xenics_Cheetah_cam_viewport_example_test.ipynb` for raw controls first, then viewport launch.
 
 ## Making a camera compatible with the viewport
 
@@ -172,7 +227,7 @@ Then:
 viewport = CameraViewport(MyVendorCamera(foreign_device))
 ```
 
-Implementations that live in this repo go under `backends/` (see `FakeCamera`, `pyVimbaX`).
+Implementations that live in this repo go under `backends/` (see `FakeCamera`, `pyVimbaX`, `pyCheetah`).
 
 ## Installation
 
@@ -186,7 +241,10 @@ Editable local install:
 
 ```bash
 cd hardware/Camera
-pip install -e ".[gui,notebooks]"
+pip install -e ".[gui,notebooks]"            # FakeCamera / UI
+pip install -e ".[gui,alliedvision]"         # + Allied Vision intent
+pip install -e ".[gui,notebooks,xenics]"     # + Xenics intent
+pip install -e ".[full]"                     # gui + notebooks + all_vendors
 ```
 
 Conda env skeleton (**Python + pip only** via conda; install the package with pip so conda Qt does not clash with PySide6):
@@ -197,7 +255,7 @@ conda activate camera_env
 pip install -e ".[gui,notebooks]"
 ```
 
-Allied Vision also needs Vimba X / `vmbpy` on the host (not declared as a pip extra).
+Host SDKs are not pip extras: Allied Vision needs Vimba X / `vmbpy`; Xenics needs MultiCam + built CFFI.
 
 ## Versioning and releasing
 

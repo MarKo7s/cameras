@@ -38,6 +38,11 @@ class VimbaXCamera:
         #! Buffer dimensions:
         self._ring_buffer_size = ring_buffer_size
         self._camera_buffer_size = camera_buffer_size
+
+        self._batch_event = Event()
+        self._batch_count = 0
+        self._batch_size = None
+        self._batch_timeout = 5
         
     #! Frame grabing related methofs:
 
@@ -62,6 +67,14 @@ class VimbaXCamera:
                 #! If it up to the user to clear the event.
                 self.trigger._wait_for_new_frame.set() #Signal that a new frame is ready
 
+                #! This allow to get a blocking grabtail, which only return when the batch is complete.
+                #! SetBatch is resposible to set the batch size and the event to wait for.
+                if self._batch_size is not None:
+                    self._batch_count += 1
+                    if self._batch_count >= self._batch_size:
+                        self._batch_event.set()
+                        self._batch_size = None #reset to None to stop
+
                 # FPS stays on the camera 
                 self._fps = 1/ ((frame_timestamp - self._frameTimeStamp) * 1e-9) if self._frameTimeStamp is not None else 0
                 self._frameTimeStamp = frame_timestamp
@@ -77,8 +90,47 @@ class VimbaXCamera:
             cam.queue_frame(frame) #return
             self._eTime_on_frame_callback = perf_counter_ns() - t0
 
-    def get_tail(self, n: int = 1):
-        """Get the last n frames from the buffer"""
+    
+    def set_batch(self, batch_size: int, timeout: float | None = None):
+        """Set the batch size for the grabtail. This makes grab tail blocking.
+         Used when when want N number of new frames to be stored in the buffer"""
+        if batch_size < 1:
+            print("Batch size must be greater than 1")
+            return
+        self._batch_event.clear() #arm event
+        self._batch_size = batch_size
+        self._batch_count = 0
+        self._batch_timeout = self._batch_timeout if timeout is None else timeout
+
+    def update_set_batch(self, batch_size: int):
+        """ Update batchsize at runtime. Example of used is when external triggering is used.
+        And number of frames could vary from one trigger to another."""
+        if batch_size < 1:
+            print("Batch size must be greater than 1")
+            return
+        self._batch_size = batch_size
+        #if the batchcount if greater than the batchsize, return inmediently grabtail
+        if self._batch_count >= self._batch_size:
+            self._batch_event.set()
+            self._batch_size = None
+            self._batch_count = 0
+
+    def get_tail(self, n: int = 1, wait_for_batch: bool = True):
+        """Get the last n frames from the buffer.
+
+        When a batch is armed via ``set_batch``, callers that need those N new
+        frames keep ``wait_for_batch=True`` (default) and block until the batch
+        completes or times out. Live preview should pass ``wait_for_batch=False``
+        so it peeks the ring without waiting on or disarming the batch event.
+        """
+        if self._batch_size is not None and wait_for_batch:
+            ok = self._batch_event.wait(timeout = self._batch_timeout)
+            self._batch_event.clear() #rearm regardles tiem timeout
+            if not ok:
+                self._batch_size = None  # disarm so later get_tail isn't stuck armed
+                self._batch_count = 0
+                return None
+
         t0 = perf_counter_ns()
         result = self._buffer.get_tail(n)
         self._eTime_grab_tail = perf_counter_ns() - t0

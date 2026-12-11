@@ -4,6 +4,25 @@ All notable changes to cameras are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-11
+
+### Added
+
+- `cameras.xenics` submodule: `CheetahCamera` (12-bit dual) and `BobcatCamera` with Allied-Vision-style `CameraControl` (exposure / ROI / trigger).
+- Per-camera register maps and command constants under `CameraControl/Cheetah` and `CameraControl/Bobcat`.
+- Package-local Xenics serial CFFI (`xenicsSerial`) and configurable Euresys circular `buffer_size`.
+- `pyCheetah` Camera-ABC backend (`backends/Xenics.py`) for `CameraViewport`; lazy export `from cameras import pyCheetah`.
+- Example notebook `test/xenics_Cheetah_cam_viewport_example_test.ipynb` (raw Cheetah controls, then viewport).
+- Pip extras `alliedvision`, `xenics`, `all_vendors`, and `full` (intent / future pins; host SDKs stay machine-local).
+
+### Changed
+
+- Cheetah `ROI.set` is Allied Vision-style `(width, height, offset_x, offset_y)` with Col/Row snap; exposure min/max and trigger mode tracking for the viewport panels.
+
+### Removed
+
+- Monolithic `xenics/xenicsEuresys.py` camera blob and PyQt control widgets from the Xenics path.
+
 ## [0.4.0] - 2026-11-23
 
 ### Added
